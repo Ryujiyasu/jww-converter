@@ -4,6 +4,7 @@ import * as ez from "../vendor/ezjww/ezjww.mjs";
 import { readSheet, runTakeoff, projectFromSheets, diffSheets, PIPE_FILLED, PIPE_FILLED_ALL, MH_FILLED, PIPE_COLUMNS, MH_COLUMNS, sheetCsv } from "./core.mjs";
 import { DrawingView } from "./render.mjs";
 import { fillWorkbook, recalc, readSummary, readCalc, exportXlsx, summaryCsv } from "./sheet.mjs";
+import { fillTemplate } from "./template.mjs";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -66,16 +67,18 @@ async function openBase(files) {
   views.clear();
   mountViews("当初", set);
   renderAll();
+  updateChrome();
   computeSheet();
 }
 
 async function openChange(files) {
   const set = await readSet(files);
   state.sets["変更"] = set;
-  state.calc = null;
+  state.calc = null; state.own = null;
   mountViews("変更", set);
   state.variant = "変更";
   renderAll();
+  updateChrome();
   computeSheet();
   selectTab("diff");
 }
@@ -353,19 +356,71 @@ async function computeSheet() {
 
 const SUM_COLS = ["区分", "工種", "種別・規格", "単位", "数量"];
 
+// ---------------------------------------------------------------- 自治体の様式への書き込み
+
+/** 利用者が持っている数量計算書の様式（xlsx）に、図面から拾った値を書き込む。様式はこの端末の外に出さない。
+ *  計算は様式の計算式のまま、Excel で開いたときに行われる（ここでは入力欄に値を書くだけ）。 */
+async function fillOwnTemplate(file) {
+  const mine = state;
+  mine.own = { busy: true, name: file.name };
+  renderCalc();
+  try {
+    const oxi = await loadOxi();
+    const t0 = performance.now();
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const sets = Object.fromEntries(Object.entries(mine.sets).map(([v, set]) => [v, set.sheet]));
+    const r = fillTemplate(oxi, bytes, sets);
+    mine.own = { name: file.name, ...r, ms: Math.round(performance.now() - t0) };
+  } catch (e) {
+    console.error(e);
+    mine.own = { name: file.name, error: `様式への書き込みでエラーが出ました: ${e.message ?? e}` };
+  }
+  if (state === mine) renderCalc();
+}
+
+function ownTemplateBox() {
+  const own = state.own;
+  const input = h("input", { type: "file", accept: ".xlsx", hidden: true });
+  input.addEventListener("change", () => input.files[0] && fillOwnTemplate(input.files[0]));
+  const parts = [h("h3", { style: "margin-top:0" }, "お使いの数量計算書（様式）に書き込む"),
+    h("p", { class: "note" }, "数量計算書の様式（.xlsx）を選ぶと、見出しの文字から入力欄（路線番号・測点番号・人孔種別・管種・区間距離・土被り・国費/単費、人孔No.・人孔深）を見つけ、",
+      "図面から拾った値を書き込みます", hasChange() ? "（上段＝当初、下段＝変更）" : "", "。コードは様式の凡例から読みます。様式はこの端末の外に送りません。計算は様式の計算式のまま、Excel で開いたときに行われます。"),
+    h("div", { class: "dl" }, h("label", { class: "btn primary small" }, "様式を選んで書き込む", input))];
+  if (own?.busy) parts.push(h("p", { class: "note" }, `「${own.name}」を読み込んで書き込んでいます（大きな様式では数十秒かかります）…`));
+  if (own?.error) parts.push(h("div", { class: "err-msg" }, own.error));
+  if (own?.bytes) {
+    const L = own.layout, warn = [];
+    if (own.overflow["管きょ"]) warn.push(`管きょ ${own.overflow["管きょ"]} 区間が、様式の行数（${L.pipe.reduce((a, x) => a + x.records, 0)} 区間）に入りきりませんでした`);
+    for (const [k, n] of Object.entries(own.overflow["人孔"])) warn.push(`${k} ${n} 基が、様式の行数に入りきりませんでした`);
+    if (own.unknown.pipe.length) warn.push(`様式のコード表にない管種: ${own.unknown.pipe.join("、")}（管種コードは空欄）`);
+    if (own.unknown.mh.length) warn.push(`様式のコード表にない人孔種別: ${own.unknown.mh.join("、")}（人孔コードは空欄）`);
+    if (own.skipped.length) warn.push(`様式で計算式・値が入っているため書き込まなかったセル ${own.skipped.length} か所（${own.skipped.slice(0, 4).join("、")}${own.skipped.length > 4 ? " ほか" : ""}）`);
+    warn.push(...L.notes);
+    parts.push(
+      h("div", { class: "okbox" }, `「${own.name}」に ${own.written.length} セルを書き込みました（${own.ms} ms）。`),
+      h("p", { class: "note" }, "見つけた入力欄：", [...L.pipe.map((x) => `${x.name}（${x.records} 区間）`), ...L.mh.map((x) => `${x.name}（${x.records} 基）`)].join("・")),
+      warn.length ? h("div", { class: "err-msg" }, h("b", {}, "確認してください"), h("ul", {}, warn.map((w) => h("li", {}, w)))) : null,
+      h("div", { class: "dl" }, h("button", { class: "btn primary small",
+        onclick: () => download(own.bytes, own.name.replace(/\.xlsx$/i, "") + "_図面から入力.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") }, "書き込んだ数量計算書を保存")));
+  }
+  return h("div", { class: "ai-box own-template" }, ...parts);
+}
+
 function renderCalc() {
   const s = $("#s-calc");
   if (!state.calc) {
     $("#calc-state").textContent = "…"; $("#calc-state").className = "busy";
-    s.replaceChildren(h("p", { class: "note" }, "Excel の計算エンジン（Oxi）を読み込んでいます。"), h("div", { class: "progress" }, h("i", { id: "oxi-bar" })));
+    fill(s, ownTemplateBox(), h("p", { class: "note" }, "模擬版の数量計算書を計算するため、Excel の計算エンジン（Oxi）を読み込んでいます。"), h("div", { class: "progress" }, h("i", { id: "oxi-bar" })));
     return;
   }
-  if (state.calc.error) { s.replaceChildren(h("div", { class: "err-msg" }, state.calc.error)); return; }
+  if (state.calc.error) { fill(s, ownTemplateBox(), h("div", { class: "err-msg" }, state.calc.error)); return; }
   const { calc, summary, ms, written } = state.calc;
   const noCode = Object.entries(Object.values(state.sets).flatMap((x) => x.sheet["管きょ"]).filter((r) => r["管種コード"] === "")
     .reduce((a, r) => ((a[r["管種・管径"]] = (a[r["管種・管径"]] ?? 0) + 1), a), {}));
   $("#calc-state").textContent = "✓"; $("#calc-state").className = "ok";
   fill(s,
+    ownTemplateBox(),
+    h("h3", {}, "模擬版の数量計算書で計算した結果"),
     h("p", { class: "note" }, `図面から拾った値 ${written} セルを数量計算書（模擬版）の入力シートに書き込み${hasChange() ? "（上段＝当初、下段＝変更）" : ""}、様式の計算式のまま、このブラウザの中で再計算しました（${ms} ms）。`),
     noCode.length ? h("div", { class: "err-msg" }, "管種コードが未登録の管種があり、その区間は模擬版の数量計算書では計算されません（#VALUE! と表示）：",
       noCode.map(([p, n]) => `${p} ${n} 区間`).join("、"), "。管種コードは市の様式で確認してから登録します。") : null,
@@ -528,9 +583,61 @@ const drop = $("#drop");
 drop.addEventListener("dragover", (ev) => { ev.preventDefault(); drop.classList.add("over"); });
 drop.addEventListener("dragleave", () => drop.classList.remove("over"));
 drop.addEventListener("drop", (ev) => { ev.preventDefault(); drop.classList.remove("over"); openBase([...ev.dataTransfer.files]).catch(fail); });
-$("#again").addEventListener("click", () => { $("#work").hidden = true; $("#start").hidden = false; $("#file").value = ""; $("#dir").value = ""; state = null; });
+$("#again").addEventListener("click", () => {
+  $("#work").hidden = true; $("#start").hidden = false; $("#file").value = ""; $("#dir").value = ""; state = null;
+  $("#summary").replaceChildren(h("span", { class: "ready" }, "準備完了"));
+  updateChrome();
+});
 $("#dir").addEventListener("change", (ev) => openBase([...ev.target.files]).catch(fail));
 $("#fit").addEventListener("click", () => views.get(`${state.variant}/${state.drawing}`)?.view?.fit());
 for (const b of $$("#vtabs [data-v]")) b.addEventListener("click", () => { showDrawing(state.drawing, b.dataset.v); renderSummary(); renderPipe(); renderMh(); });
 for (const b of $$("#stabs [data-s]")) b.addEventListener("click", () => selectTab(b.dataset.s));
+// ---------------------------------------------------------------- メニュー・ツールバー
+
+/** 図面を開いているかどうかで、タイトルとボタンの状態を切り替える */
+function updateChrome() {
+  const open = !!state;
+  for (const el of $$(".needs-work")) {
+    if (el.tagName === "BUTTON") el.disabled = !open; else el.classList.toggle("disabled", !open);
+  }
+  const names = open ? Object.values(state.sets).flatMap((s) => [s.files?.profile?.name, s.files?.plan?.name, ...(s.sheets ?? []).map((x) => x.name)]).filter(Boolean) : [];
+  const uniq = [...new Set(names)];
+  $("#doc-title").textContent = open
+    ? `— ${uniq[0] ?? ""}${uniq.length > 1 ? ` ほか ${uniq.length - 1} 件` : ""}${state.sets["変更"] ? "（当初・変更）" : ""}`
+    : "— Jw_cad 図面から数量計算書へ";
+}
+
+const ACTIONS = {
+  "open-file": () => $("#file").click(),
+  "open-dir": () => $("#dir").click(),
+  "add-change": () => state && $("#file2").click(),
+  close: () => state && $("#again").click(),
+  fit: () => state && $("#fit").click(),
+  about: () => $("#about").showModal(),
+};
+function act(name) {
+  if (name.startsWith("tab:")) { if (state) selectTab(name.slice(4)); return; }
+  ACTIONS[name]?.();
+}
+
+// メニューバー: 押すと開き、開いている間は隣へマウスを動かすだけで切り替わる
+const menus = $$("#menubar .menu");
+const closeMenus = () => { for (const m of menus) m.classList.toggle("open", false); };
+for (const b of $$("[data-act]")) b.addEventListener("click", () => { closeMenus(); act(b.dataset.act); });
+for (const m of menus) {
+  m.firstElementChild.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    const was = m.classList.contains("open");
+    closeMenus();
+    m.classList.toggle("open", !was);
+  });
+  m.addEventListener("mouseenter", () => { if (menus.some((x) => x.classList.contains("open"))) { closeMenus(); m.classList.toggle("open", true); } });
+}
+document.addEventListener("click", (ev) => { if (!ev.target.closest("#menubar")) closeMenus(); });
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") closeMenus();
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "o") { ev.preventDefault(); act("open-file"); }
+});
+updateChrome();
+
 loadOxi();   // 図面を選んでいる間に計算エンジンを読み込んでおく

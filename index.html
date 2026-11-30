@@ -5,54 +5,110 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>JWW Converter — Jw_cad 図面から数量計算書へ</title>
 <link rel="stylesheet" href="style.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%231f4e79%22/%3E%3Ctext x=%2216%22 y=%2223%22 font-size=%2214%22 text-anchor=%22middle%22 fill=%22white%22%3EJW%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 fill=%22%231f3a5f%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-size=%2214%22 font-weight=%22700%22 text-anchor=%22middle%22 fill=%22white%22%3EJW%3C/text%3E%3C/svg%3E">
 </head>
 <body>
-<header class="top">
-  <div class="brand">
-    <span class="logo">JW</span>
-    <div>
-      <h1 id="app-name">JWW Converter</h1>
-      <p class="sub">下水道の図面を読む・確かめる・数量計算書に入れる</p>
-    </div>
-  </div>
-  <div class="local" title="図面の読み取り・検算・Excelの計算は、すべてこのブラウザの中で行います。外部に送るのは「AIチェック」を押したときだけです">
-    <span class="dot"></span>図面はこの端末の外に送りません
-  </div>
+<header class="titlebar">
+  <span class="logo">JW</span>
+  <h1 id="app-name">JWW Converter</h1>
+  <span class="ver">Ver.1.0</span>
+  <span class="doc" id="doc-title">— Jw_cad 図面から数量計算書へ</span>
+  <span class="local" title="図面の読み取り・検算・Excelの計算は、すべてこのブラウザの中で行います。外部に送るのは「AIチェック」を押したときだけです">オフライン動作（図面を外部に送信しません）</span>
 </header>
 
+<nav class="menubar" id="menubar">
+  <div class="menu"><button>ファイル(<u>F</u>)</button>
+    <div class="drop-menu">
+      <button data-act="open-file">図面を開く…</button>
+      <button data-act="open-dir">工事一式（フォルダ）を開く…</button>
+      <button data-act="add-change" class="needs-work">変更図面を追加…</button>
+      <hr>
+      <button data-act="close" class="needs-work">閉じる</button>
+    </div>
+  </div>
+  <div class="menu"><button>表示(<u>V</u>)</button>
+    <div class="drop-menu">
+      <button data-act="fit" class="needs-work">図面全体を表示</button>
+      <hr>
+      <button data-act="tab:check" class="needs-work">確認すべき箇所</button>
+      <button data-act="tab:pipe" class="needs-work">入力シート（管きょ）</button>
+      <button data-act="tab:mh" class="needs-work">人孔</button>
+      <button data-act="tab:calc" class="needs-work">計算結果</button>
+    </div>
+  </div>
+  <div class="menu"><button>出力(<u>O</u>)</button>
+    <div class="drop-menu">
+      <button data-act="tab:calc" class="needs-work">数量計算書（Excel）…</button>
+      <button data-act="tab:pipe" class="needs-work">入力シート CSV…</button>
+    </div>
+  </div>
+  <div class="menu"><button>ヘルプ(<u>H</u>)</button>
+    <div class="drop-menu">
+      <button data-act="about">バージョン情報</button>
+    </div>
+  </div>
+</nav>
+
+<div class="toolbar">
+  <label class="tb" title="図面を開く">
+    <svg viewBox="0 0 16 16"><path d="M1.5 3.5h5l1.5 1.5h6.5v8.5h-13z" fill="#f4d27a" stroke="#9a7a2c"/></svg>図面を開く<input type="file" id="file" accept=".jww,.JWW" multiple hidden></label>
+  <label class="tb" title="工事一式の図面をフォルダごと開く">
+    <svg viewBox="0 0 16 16"><path d="M1.5 3.5h5l1.5 1.5h6.5v8.5h-13z" fill="#f4d27a" stroke="#9a7a2c"/><path d="M4 8h8M4 10.5h8" stroke="#9a7a2c"/></svg>工事一式<input type="file" id="dir" webkitdirectory multiple hidden></label>
+  <label class="tb needs-work" title="変更図面を追加して当初と比べる">
+    <svg viewBox="0 0 16 16"><rect x="2" y="2.5" width="8" height="10" fill="#fff" stroke="#55606b"/><rect x="6" y="4.5" width="8" height="10" fill="#fff6d8" stroke="#b07a00"/></svg>変更図面<input type="file" id="file2" accept=".jww,.JWW" multiple hidden></label>
+  <span class="sep"></span>
+  <button class="tb needs-work" data-act="tab:check"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="#fff" stroke="#c00000" stroke-width="1.5"/><path d="M8 4.5v4.2M8 10.6v1" stroke="#c00000" stroke-width="1.6"/></svg>検算結果</button>
+  <button class="tb needs-work" data-act="tab:pipe"><svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" fill="#fff" stroke="#55606b"/><path d="M1.5 6h13M1.5 9.5h13M6 2.5v11M10.5 2.5v11" stroke="#55606b"/></svg>入力シート</button>
+  <button class="tb needs-work" data-act="tab:calc"><svg viewBox="0 0 16 16"><rect x="1.5" y="1.5" width="13" height="13" fill="#e6f2e8" stroke="#217a2a"/><path d="M4.5 5l7 6M11.5 5l-7 6" stroke="#217a2a" stroke-width="1.6"/></svg>Excel 出力</button>
+  <span class="sep"></span>
+  <button class="tb needs-work" id="again" title="開いている図面を閉じる">閉じる</button>
+</div>
+
 <section id="start" class="start">
-  <div class="drop" id="drop">
-    <p class="drop-title">Jw_cad の図面（平面図・縦断図）をここに置く</p>
-    <p class="drop-sub">平面図と縦断図の2つ、または工事一式の図面（1枚に平面図・縦断図が載った図面の束）をまとめて選んでください。<br>どれが縦断図かは自動で判断し、工事一式なら図面をまたいで突き合わせます。</p>
-    <label class="btn primary">ファイルを選ぶ<input type="file" id="file" accept=".jww,.JWW" multiple hidden></label>
-    <label class="btn">フォルダを選ぶ<input type="file" id="dir" webkitdirectory multiple hidden></label>
-  </div>
-  <div class="samples">
-    <p>サンプル図面で試す</p>
-    <button class="btn" data-sample="T">豊川市の書き方を再現した図面<small>左が下流・管径と勾配のまとめ書き・接続管・国費（数値は架空）</small></button>
-    <button class="btn" data-sample="C">誤記を含む図面<small>管底高の桁の入れ替えと延長の書き違い</small></button>
-    <button class="btn" data-sample="B">別のコンサルの書式<small>全角数字・行の並び・呼び方の違い</small></button>
-    <button class="btn" data-sample="T+U">当初と変更<small>上の図面と、区間を延ばした変更図面</small></button>
-  </div>
+  <fieldset class="group">
+    <legend>図面を開く</legend>
+    <div class="drop" id="drop">
+      <p class="drop-title">ここに Jw_cad 図面（.jww）をドラッグ＆ドロップ</p>
+      <p class="drop-sub">平面図と縦断図の2つ、または工事一式の図面（1枚に平面図・縦断図が載った図面の束）をまとめて開きます。<br>どれが縦断図かは自動で判断し、工事一式なら図面をまたいで突き合わせます。</p>
+      <div class="drop-btns">
+        <button class="btn primary" data-act="open-file">図面を開く…</button>
+        <button class="btn" data-act="open-dir">工事一式（フォルダ）を開く…</button>
+      </div>
+    </div>
+  </fieldset>
+  <fieldset class="group">
+    <legend>サンプル図面</legend>
+    <table class="grid samples">
+      <thead><tr><th>図面</th><th>内容</th><th></th></tr></thead>
+      <tbody>
+        <tr><td>工事T</td><td>豊川市の書き方を再現（左が下流・まとめ書き・接続管・国費。数値は架空）</td><td><button class="btn small" data-sample="T">開く</button></td></tr>
+        <tr><td>工事C</td><td>誤記を含む図面（管底高の桁の入れ替え・延長の書き違い）</td><td><button class="btn small" data-sample="C">開く</button></td></tr>
+        <tr><td>工事B</td><td>別のコンサルの書式（全角数字・行の並び・呼び方の違い）</td><td><button class="btn small" data-sample="B">開く</button></td></tr>
+        <tr><td>工事T＋U</td><td>当初と変更（工事T と、区間を延ばした変更図面）</td><td><button class="btn small" data-sample="T+U">開く</button></td></tr>
+      </tbody>
+    </table>
+  </fieldset>
+  <fieldset class="group wide">
+    <legend>処理の流れ</legend>
+    <ol class="steps">
+      <li><b>読む</b>　図面ファイルの文字と座標を読み、縦断図の表の行・列の位置から値の意味を決めます（AI は使いません）。</li>
+      <li><b>確かめる</b>　勾配と管底高、人孔深と地盤高、延長の合計など、図面の中で本来そろう値を突き合わせます。</li>
+      <li><b>出力する</b>　数量計算書の入力シートに値を書き込みます。計算は様式の計算式のまま行います。</li>
+    </ol>
+  </fieldset>
 </section>
 
 <main id="work" class="work" hidden>
   <div class="bar">
     <div class="files" id="files"></div>
-    <div class="actions">
-      <label class="btn small">変更図面を追加<input type="file" id="file2" accept=".jww,.JWW" multiple hidden></label>
-      <button class="btn small" id="again">別の図面を開く</button>
-    </div>
   </div>
-  <div class="summary" id="summary"></div>
   <div class="panes">
     <section class="pane drawing-pane">
       <div class="tabs" id="dtabs">
         <span id="dsel" class="dsel"></span>
         <span class="vtabs" id="vtabs" hidden><button data-v="当初" class="on">当初</button><button data-v="変更">変更</button></span>
-        <span class="hint">ホイールで拡大・ドラッグで移動</span>
-        <button class="btn small" id="fit">全体を表示</button>
+        <span class="hint">ホイール：拡大縮小　ドラッグ：移動</span>
+        <button class="btn small" id="fit">全体表示</button>
       </div>
       <div class="viewers" id="viewers"></div>
     </section>
@@ -75,10 +131,26 @@
   </div>
 </main>
 
-<footer class="foot">
-  図面の読み取り：ezjww（MIT）／ Excel の計算：Oxi（エムスクエア・ラボ）／ AIチェック（任意）：Claude（Anthropic）。
-  数量計算書は豊川市の様式を説明会の投影画面から再現した<b>模擬版</b>です（係数は仮）。実物の様式に差し替えて使います。
+<footer class="statusbar">
+  <div class="summary" id="summary"><span class="ready">準備完了</span></div>
+  <div class="foot">数量計算書は様式を再現した<b>模擬版</b>（係数は仮）</div>
 </footer>
+
+<dialog id="about" class="dialog">
+  <div class="dlg-title">バージョン情報</div>
+  <div class="dlg-body">
+    <p><b>JWW Converter</b>　Ver.1.0</p>
+    <p>Jw_cad の下水道図面から、数量計算書（Excel）の入力シートへ値を拾い、図面の中の整合を検算します。図面の読み取り・検算・Excel の計算は、すべてこのブラウザの中で行います。</p>
+    <table class="grid">
+      <tr><th>図面の読み取り</th><td>ezjww（MIT）</td></tr>
+      <tr><th>Excel の計算</th><td>Oxi 表計算部（MPL-2.0）</td></tr>
+      <tr><th>AIチェック（任意）</th><td>Claude（Anthropic）</td></tr>
+    </table>
+    <p class="note">数量計算書は様式を説明会の投影画面から再現した模擬版で、計算式の係数は仮の値です。実物の様式に差し替えて使います。サンプル図面の数値はすべて架空です。</p>
+    <p class="note">© 株式会社エムスクエア・ラボ</p>
+  </div>
+  <div class="dlg-btns"><button class="btn" onclick="this.closest('dialog').close()">OK</button></div>
+</dialog>
 
 <script type="module" src="js/app.mjs"></script>
 </body>
