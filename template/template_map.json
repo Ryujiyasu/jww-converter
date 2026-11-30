@@ -2,7 +2,7 @@
  "sheet": "入力シート",
  "first_row": 9,
  "rows_per_record": 2,
- "records": 30,
+ "records": 120,
  "columns": {
   "路線番号": "A",
   "測点番号(下流側)": "B",
@@ -28,7 +28,7 @@
  "mh": {
   "sheet": "人孔",
   "first_row": 5,
-  "rows": 31,
+  "rows": 120,
   "columns": {
    "人孔No.": "A",
    "人孔種別": "B",
@@ -50,7 +50,7 @@
  "calc": {
   "sheet": "土工計算書",
   "first_row": 5,
-  "rows": 30,
+  "rows": 120,
   "header_row": 4,
   "last_col": "M"
  },

@@ -24,8 +24,9 @@
 <section id="start" class="start">
   <div class="drop" id="drop">
     <p class="drop-title">Jw_cad の図面（平面図・縦断図）をここに置く</p>
-    <p class="drop-sub">.jww ファイルを2つまとめて選んでください。どちらが縦断図かは自動で判断します。</p>
+    <p class="drop-sub">平面図と縦断図の2つ、または工事一式の図面（1枚に平面図・縦断図が載った図面の束）をまとめて選んでください。<br>どれが縦断図かは自動で判断し、工事一式なら図面をまたいで突き合わせます。</p>
     <label class="btn primary">ファイルを選ぶ<input type="file" id="file" accept=".jww,.JWW" multiple hidden></label>
+    <label class="btn">フォルダを選ぶ<input type="file" id="dir" webkitdirectory multiple hidden></label>
   </div>
   <div class="samples">
     <p>サンプル図面で試す</p>
@@ -48,8 +49,7 @@
   <div class="panes">
     <section class="pane drawing-pane">
       <div class="tabs" id="dtabs">
-        <button data-d="縦断図" class="on">縦断図</button>
-        <button data-d="平面図">平面図</button>
+        <span id="dsel" class="dsel"></span>
         <span class="vtabs" id="vtabs" hidden><button data-v="当初" class="on">当初</button><button data-v="変更">変更</button></span>
         <span class="hint">ホイールで拡大・ドラッグで移動</span>
         <button class="btn small" id="fit">全体を表示</button>

@@ -1,10 +1,12 @@
-// 図面（ezjww の読み取り結果）を SVG で描く。拡大・移動と、根拠になった文字の強調表示。
+// 図面（ezjww の DXF 形式の読み取り結果）を SVG で描く。拡大・移動と、根拠になった文字の強調表示。
 const SVGNS = "http://www.w3.org/2000/svg";
 const el = (name, attrs = {}) => {
   const e = document.createElementNS(SVGNS, name);
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
   return e;
 };
+// DXF の色番号（ACI）→ 表示の色。白い背景で読める程度に、緑・青・灰だけ色を付ける
+const colorClass = (c) => (c === 3 ? "pen3" : c === 5 || c === 4 ? "pen5" : c === 8 || c === 9 || (c >= 250 && c <= 255) ? "pen2" : "pen1");
 const key = (x, y) => `${Math.round(x * 100) / 100},${Math.round(y * 100) / 100}`;
 
 export class DrawingView {
@@ -21,41 +23,50 @@ export class DrawingView {
     new ResizeObserver(() => this.view && this.#apply()).observe(host);
   }
 
+  /** doc: ezjww の readDxfDocument（ブロック展開あり）の結果。線は色ごとに1本の path にまとめて描く（1枚に十数万本ある図面のため）。 */
   load(doc) {
     this.content.replaceChildren();
     this.marks.replaceChildren();
     this.texts.clear();
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    const grow = (x, y) => { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, -y); maxY = Math.max(maxY, -y); };
+    const grow = (x, y) => { if (x < minX) minX = x; if (x > maxX) maxX = x; if (-y < minY) minY = -y; if (-y > maxY) maxY = -y; };
+    const paths = new Map();          // 色の class → path の d
+    const add = (cls, d) => { const a = paths.get(cls); if (a) a.push(d); else paths.set(cls, [d]); };
+    const n = (v) => Math.round(v * 100) / 100;
     const frag = document.createDocumentFragment();
     for (const e of doc.entities) {
+      const cls = colorClass(e.color);
       if (e.type === "LINE") {
-        frag.append(el("line", { x1: e.start_x, y1: -e.start_y, x2: e.end_x, y2: -e.end_y, class: `pen${e.base.pen_color}` }));
-        grow(e.start_x, e.start_y); grow(e.end_x, e.end_y);
-      } else if (e.type === "CIRCLE" || e.type === "ARC") {
-        const r = e.radius, cx = e.center_x, cy = e.center_y;
-        if (e.is_full_circle || Math.abs((e.arc_angle ?? 7) - 2 * Math.PI) < 1e-6 || e.arc_angle == null) {
-          frag.append(el("circle", { cx, cy: -cy, r, class: `pen${e.base.pen_color}` }));
-        } else {
-          const a0 = e.start_angle, a1 = e.start_angle + e.arc_angle;
-          const p = (a) => [cx + r * Math.cos(a), -(cy + r * Math.sin(a))];
-          const [x0, y0] = p(a0), [x1, y1] = p(a1);
-          frag.append(el("path", { d: `M${x0},${y0} A${r},${r} 0 ${e.arc_angle > Math.PI ? 1 : 0} 0 ${x1},${y1}`, class: `pen${e.base.pen_color}` }));
-        }
-        grow(cx - r, cy - r); grow(cx + r, cy + r);
+        add(cls, `M${n(e.x1)} ${n(-e.y1)}L${n(e.x2)} ${n(-e.y2)}`);
+        grow(e.x1, e.y1); grow(e.x2, e.y2);
+      } else if (e.type === "CIRCLE") {
+        const r = e.radius, cx = e.center_x, cy = -e.center_y;
+        add(cls, `M${n(cx - r)} ${n(cy)}a${n(r)} ${n(r)} 0 1 0 ${n(2 * r)} 0a${n(r)} ${n(r)} 0 1 0 ${n(-2 * r)} 0`);
+        grow(e.center_x - r, e.center_y - r); grow(e.center_x + r, e.center_y + r);
+      } else if (e.type === "ARC") {
+        const r = e.radius, a0 = (e.start_angle * Math.PI) / 180;
+        let sweep = e.end_angle - e.start_angle; if (sweep <= 0) sweep += 360;
+        const a1 = a0 + (sweep * Math.PI) / 180;
+        const p = (a) => [n(e.center_x + r * Math.cos(a)), n(-(e.center_y + r * Math.sin(a)))];
+        const [x0, y0] = p(a0), [x1, y1] = p(a1);
+        add(cls, `M${x0} ${y0}A${n(r)} ${n(r)} 0 ${sweep > 180 ? 1 : 0} 0 ${x1} ${y1}`);
+        grow(e.center_x - r, e.center_y - r); grow(e.center_x + r, e.center_y + r);
+      } else if (e.type === "SOLID") {
+        add(cls, `M${n(e.x1)} ${n(-e.y1)}L${n(e.x2)} ${n(-e.y2)}L${n(e.x4 ?? e.x3)} ${n(-(e.y4 ?? e.y3))}L${n(e.x3)} ${n(-e.y3)}Z`);
       } else if (e.type === "TEXT") {
-        const len = Math.hypot(e.end_x - e.start_x, e.end_y - e.start_y);
-        const h = e.size_y || 2.5;
-        const g = el("g", { transform: `translate(${e.start_x},${-e.start_y}) rotate(${-e.angle})` });
+        const len = Math.hypot(e.end_x - e.x, e.end_y - e.y);
+        const h = e.height || 2.5, rot = e.rotation ?? 0;
+        const g = el("g", { transform: `translate(${e.x},${-e.y}) rotate(${-rot})` });
         const t = el("text", { x: 0, y: 0, "font-size": h });
         if (len > 0) { t.setAttribute("textLength", len); t.setAttribute("lengthAdjust", "spacingAndGlyphs"); }
         t.textContent = e.content;
         g.append(t);
         frag.append(g);
-        this.texts.set(key(e.start_x, e.start_y), { e, len: len || h * e.content.length * 0.6, h });
-        grow(e.start_x, e.start_y); grow(e.end_x, e.end_y);
+        this.texts.set(key(e.x, e.y), { e: { x: e.x, y: e.y, rot }, len: len || h * e.content.length * 0.6, h });
+        grow(e.x, e.y); grow(e.end_x, e.end_y);
       }
     }
+    for (const [cls, ds] of paths) this.content.append(el("path", { d: ds.join(""), class: cls }));
     this.content.append(frag);
     this.bounds = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
     this.fit();
@@ -80,15 +91,15 @@ export class DrawingView {
   highlight(evidences, tone = "error", { zoom = true } = {}) {
     this.marks.replaceChildren();
     const boxes = [];
-    for (const ev of (evidences ?? []).filter(Boolean)) {
+    for (const ev of [evidences ?? []].flat(4).filter(Boolean)) {
       const hit = this.texts.get(key(ev.x, ev.y));
       if (!hit) continue;
       const { e, len, h } = hit, m = 0.9;
-      const g = el("g", { transform: `translate(${e.start_x},${-e.start_y}) rotate(${-e.angle})` });
+      const g = el("g", { transform: `translate(${e.x},${-e.y}) rotate(${-e.rot})` });
       g.append(el("rect", { x: -m, y: -h - m, width: len + 2 * m, height: h + 2 * m, rx: 0.8, class: `mark ${tone}` }));
       this.marks.append(g);
-      const a = (-e.angle * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a);
-      for (const [px, py] of [[0, 0], [len, 0], [0, -h], [len, -h]]) boxes.push([e.start_x + px * cs - py * sn, -e.start_y + px * sn + py * cs]);
+      const a = (-e.rot * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a);
+      for (const [px, py] of [[0, 0], [len, 0], [0, -h], [len, -h]]) boxes.push([e.x + px * cs - py * sn, -e.y + px * sn + py * cs]);
     }
     if (zoom && boxes.length) {
       const xs = boxes.map((p) => p[0]), ys = boxes.map((p) => p[1]);

@@ -102,3 +102,11 @@ td.up { color: var(--err); } td.down { color: var(--brand-2); }
 .ai-box details { margin-top: 8px; font-size: 12px; color: var(--mute); }
 .ai-box pre { max-height: 220px; overflow: auto; background: #fff; border: 1px solid var(--line); padding: 8px; font-size: 11px; white-space: pre-wrap; }
 .judge { font-weight: 700; } .judge.typo { color: var(--err); } .judge.miss { color: var(--warn); } .judge.ok { color: var(--ok); }
+
+/* 工事一式: 図面の選択・参考の指摘 */
+.dsel { display: inline-flex; gap: 0; }
+.dsel select { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; max-width: 340px; }
+.item.info { border-left-color: var(--brand-2); }
+.item.info .lvl { color: var(--brand-2); }
+details.info-list { margin-top: 10px; }
+details.info-list > summary { cursor: pointer; color: var(--mute); font-size: 13px; margin-bottom: 8px; }

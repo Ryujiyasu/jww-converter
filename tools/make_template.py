@@ -16,8 +16,8 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "template"
-N_REC = 30                      # 管きょの行（区間）数
-N_MH = 31                       # 人孔の行数
+N_REC = 120                     # 管きょの行（区間）数（工事一式 100 区間前後が入るように）
+N_MH = 120                      # 人孔の行数
 FIRST = 9                       # データ開始行（上段＝当初、下段＝変更の2行で1区間）
 
 thin = Side(style="thin", color="999999")
