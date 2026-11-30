@@ -3,7 +3,7 @@ name = "oxicells-lite"
 version = "0.1.0"
 edition = "2021"
 license = "MPL-2.0"
-description = "Oxi の表計算部分だけを WebAssembly にしたもの（ひろいチェック用）。parse / edit / recalc / save の4関数"
+description = "Oxi の表計算部分だけを WebAssembly にしたもの（JWW Converter 用）。parse / edit / recalc / save の4関数"
 publish = false
 
 [lib]
