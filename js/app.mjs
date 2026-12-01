@@ -3,7 +3,7 @@
 import * as ez from "../vendor/ezjww/ezjww.mjs";
 import { readSheet, runTakeoff, projectFromSheets, diffSheets, PIPE_FILLED, PIPE_FILLED_ALL, MH_FILLED, PIPE_COLUMNS, MH_COLUMNS, sheetCsv } from "./core.mjs";
 import { DrawingView } from "./render.mjs";
-import { fillWorkbook, recalc, readSummary, readCalc, exportXlsx, summaryCsv } from "./sheet.mjs";
+import { fillWorkbook, recalc, readSummary, readCalc, summaryCsv } from "./sheet.mjs";
 import { fillTemplate } from "./template.mjs";
 
 const $ = (s) => document.querySelector(s);
@@ -342,10 +342,10 @@ async function computeSheet() {
       bytes = ch.bytes; written += ch.written.length;
       // 変更後の数量: 変更の値で計算式を回す（模擬版の計算書は上段から計算するため、別のコピーで計算する）
       const alt = fillWorkbook(oxi, template.bytes, template.map, mine.sets["変更"].sheet, 0);
-      changeSummary = readSummary(recalc(oxi, alt.bytes), template.map);
+      changeSummary = readSummary(recalc(oxi, alt.bytes, template.map).wb, template.map);
     }
-    const wb = recalc(oxi, bytes);
-    mine.calc = { calc: readCalc(wb, template.map), summary: readSummary(wb, template.map), changeSummary, xlsx: exportXlsx(oxi, bytes, wb), written,
+    const { wb, xlsx } = recalc(oxi, bytes, template.map);
+    mine.calc = { calc: readCalc(wb, template.map), summary: readSummary(wb, template.map), changeSummary, xlsx, written,
       ms: Math.round(performance.now() - t0) };
   } catch (e) {
     console.error(e);

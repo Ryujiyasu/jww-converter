@@ -1,6 +1,6 @@
 //! Oxi（https://github.com/Ryujiyasu/oxi）の表計算部分だけを WebAssembly にしたもの。
 //! 関数の中身は oxidocs-wasm の同名関数と同じ（文書・スライド・PDF・フォントの部分を含めないため小さい）。
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(start)]
@@ -58,6 +58,43 @@ pub fn recalculate_spreadsheet(workbook: JsValue, now: Option<f64>) -> Result<Js
         None => oxicells_core::formula::evaluate_workbook_formulas(&mut workbook),
     }
     serde_wasm_bindgen::to_value(&workbook).map_err(|e| JsError::new(&e.to_string()))
+}
+
+fn recalc_in_wasm(data: &[u8], now: Option<f64>) -> Result<(Vec<u8>, oxicells_core::ir::Workbook), JsError> {
+    let mut editor = oxicells_core::XlsxEditor::new(data).map_err(|e| JsError::new(&e.to_string()))?;
+    let mut workbook = editor.workbook().clone();
+    match now {
+        Some(moment) => oxicells_core::formula::evaluate_workbook_formulas_at(&mut workbook, moment),
+        None => oxicells_core::formula::evaluate_workbook_formulas(&mut workbook),
+    }
+    editor.apply_workbook(&workbook).map_err(|e| JsError::new(&e.to_string()))?;
+    let bytes = editor.save().map_err(|e| JsError::new(&e.to_string()))?;
+    Ok((bytes, workbook))
+}
+
+/// 読み込み・再計算・保存を wasm の中で済ませ、計算済みの .xlsx を返す。
+/// ブック全体を JS に渡さないので、数式の多いブックでも JS のガベージコレクションに時間を取られない。
+#[wasm_bindgen]
+pub fn recalc_xlsx(data: &[u8], now: Option<f64>) -> Result<Vec<u8>, JsError> {
+    Ok(recalc_in_wasm(data, now)?.0)
+}
+
+#[derive(Serialize)]
+struct RecalcResult<'a> {
+    #[serde(with = "serde_bytes")]
+    xlsx: Vec<u8>,
+    /// 指定したシートだけの中間表現（名前の順。見つからない名前は飛ばす）
+    sheets: Vec<&'a oxicells_core::ir::Sheet>,
+}
+
+/// recalc_xlsx と同じく wasm の中で再計算し、計算済みの .xlsx と、画面に出すシートの値だけを返す。
+#[wasm_bindgen]
+pub fn recalc_xlsx_with_values(data: &[u8], now: Option<f64>, sheet_names: Vec<String>) -> Result<JsValue, JsError> {
+    let (xlsx, workbook) = recalc_in_wasm(data, now)?;
+    let sheets = sheet_names.iter().filter_map(|n| workbook.sheets.iter().find(|s| &s.name == n)).collect();
+    let out = RecalcResult { xlsx, sheets };
+    // parse_spreadsheet と同じ形で返す
+    serde_wasm_bindgen::to_value(&out).map_err(|e| JsError::new(&e.to_string()))
 }
 
 /// 中間表現（再計算後の値を含む）を元の .xlsx に書き戻す。

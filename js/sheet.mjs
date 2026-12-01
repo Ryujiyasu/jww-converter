@@ -41,9 +41,12 @@ export function fillWorkbook(oxi, templateBytes, map, sheetData, variant = 0) {
   return { bytes: oxi.edit_xlsx(templateBytes, edits), written };
 }
 
-/** 再計算した workbook（Oxi の中間表現）を返す。 */
-export function recalc(oxi, bytes) {
-  return oxi.recalculate_spreadsheet(oxi.parse_spreadsheet(bytes), Date.now());
+/** 再計算する。読み込み・再計算・保存は wasm の中で済ませ（ブック全体を JS に渡すと、数式の多い様式では
+ *  JS のガベージコレクションに時間の大半を取られる）、計算済みの xlsx と、画面に出すシートの値だけを受け取る。 */
+export function recalc(oxi, bytes, map) {
+  const names = [map.summary?.sheet, map.calc?.sheet].filter(Boolean);
+  const r = oxi.recalc_xlsx_with_values(bytes, Date.now(), names);
+  return { xlsx: r.xlsx, wb: { sheets: r.sheets } };
 }
 
 const cellValue = (cell) => {
@@ -94,11 +97,6 @@ export function readCalc(wb, map) {
     if (row.some((v) => v !== "")) rows.push(row);
   }
   return { header, rows };
-}
-
-/** 再計算後の値を書き込んだ xlsx（Excel で開くと計算済みの状態）。 */
-export function exportXlsx(oxi, bytes, wb) {
-  return oxi.edit_xlsx_from_workbook(bytes, wb);
 }
 
 /** 取込用 CSV（模擬）。実際の積算システムの取込仕様は採択後に合わせる。 */

@@ -52,6 +52,44 @@ export function parse_spreadsheet(data) {
 }
 
 /**
+ * 読み込み・再計算・保存を wasm の中で済ませ、計算済みの .xlsx を返す。
+ * ブック全体を JS に渡さないので、数式の多いブックでも JS のガベージコレクションに時間を取られない。
+ * @param {Uint8Array} data
+ * @param {number | null} [now]
+ * @returns {Uint8Array}
+ */
+export function recalc_xlsx(data, now) {
+    const ptr0 = passArray8ToWasm0(data, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.recalc_xlsx(ptr0, len0, !isLikeNone(now), isLikeNone(now) ? 0 : now);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v2;
+}
+
+/**
+ * recalc_xlsx と同じく wasm の中で再計算し、計算済みの .xlsx と、画面に出すシートの値だけを返す。
+ * @param {Uint8Array} data
+ * @param {number | null | undefined} now
+ * @param {string[]} sheet_names
+ * @returns {any}
+ */
+export function recalc_xlsx_with_values(data, now, sheet_names) {
+    const ptr0 = passArray8ToWasm0(data, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArrayJsValueToWasm0(sheet_names, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.recalc_xlsx_with_values(ptr0, len0, !isLikeNone(now), isLikeNone(now) ? 0 : now, ptr1, len1);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return takeFromExternrefTable0(ret[0]);
+}
+
+/**
  * ブック全体の数式を再計算して返す。now はTODAY()などに使う時刻（ミリ秒）。
  * @param {any} workbook
  * @param {number | null} [now]
@@ -307,11 +345,16 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_cast_0000000000000003: function(arg0, arg1) {
+            // Cast intrinsic for `Ref(Slice(U8)) -> NamedExternref("Uint8Array")`.
+            const ret = getArrayU8FromWasm0(arg0, arg1);
+            return ret;
+        },
+        __wbindgen_cast_0000000000000004: function(arg0, arg1) {
             // Cast intrinsic for `Ref(String) -> Externref`.
             const ret = getStringFromWasm0(arg0, arg1);
             return ret;
         },
-        __wbindgen_cast_0000000000000004: function(arg0) {
+        __wbindgen_cast_0000000000000005: function(arg0) {
             // Cast intrinsic for `U64 -> Externref`.
             const ret = BigInt.asUintN(64, arg0);
             return ret;
@@ -446,6 +489,16 @@ function passArray8ToWasm0(arg, malloc) {
     const ptr = malloc(arg.length * 1, 1) >>> 0;
     getUint8ArrayMemory0().set(arg, ptr / 1);
     WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+function passArrayJsValueToWasm0(array, malloc) {
+    const ptr = malloc(array.length * 4, 4) >>> 0;
+    for (let i = 0; i < array.length; i++) {
+        const add = addToExternrefTable0(array[i]);
+        getDataViewMemory0().setUint32(ptr + 4 * i, add, true);
+    }
+    WASM_VECTOR_LEN = array.length;
     return ptr;
 }
 

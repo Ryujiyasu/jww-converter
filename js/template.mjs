@@ -46,9 +46,8 @@ const find = (g, pred, rows = [...g.keys()]) => {
   return hits.sort((a, b) => a.col - b.col || a.row - b.row);
 };
 
-// 計算式のあるセル。共有数式（Excel が同じ式を下の行で使い回す保存形式）の2行目以降は、
-// 読み込み結果に式が残らないことがあるため、計算済みの数値・真偽値が入っていることでも判断する
-const computed = (c) => !!c.formula || (c.value && typeof c.value === "object" && ("Number" in c.value || "Boolean" in c.value || "Error" in c.value));
+// 計算式のあるセル（共有数式の2行目以降も、Oxi の #269 以降は式として読める）
+const computed = (c) => !!c.formula;
 
 /** 見出しより下で、計算式の入った行が続く範囲 → データ行 */
 function dataRows(sheet, headerRow, cols) {
